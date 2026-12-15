@@ -31,3 +31,8 @@ file('modules').listFiles()
             include modDir.name
             project(":${modDir.name}").projectDir = modDir
         }
+
+// The all project follows the Binnie-style aggregation pattern: it collects
+// the output of the individual mod projects into one installable mods folder.
+include ':all'
+project(':all').projectDir = file('all')

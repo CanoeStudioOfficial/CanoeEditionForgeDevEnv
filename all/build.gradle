@@ -1,0 +1,54 @@
+plugins {
+    id 'java'
+}
+
+def modProjects = {
+    rootProject.subprojects
+            .findAll { it.projectDir.parentFile == rootProject.file('modules') }
+            .sort { it.name }
+}
+
+// Match the Binnie all project: the aggregate project depends on every
+// individual project and collects their jars into one mods folder.
+modProjects().each { module ->
+    rootProject.evaluationDependsOn(module.path)
+}
+
+dependencies {
+    modProjects().each { module ->
+        runtimeOnly rootProject.project(module.path)
+    }
+}
+
+def allVersion = rootProject.findProperty('all_version')?.toString()
+        ?: modProjects().collect { it.version.toString() }.unique().with {
+            it.size() == 1 ? it[0] : 'unspecified'
+        }
+
+version = allVersion
+
+base {
+    archivesName.set(rootProject.findProperty('all_archive_name')?.toString() ?: 'all')
+}
+
+// FML 1.12.2 allows only one FMLCorePlugin per jar, so the aggregate ships as a
+// folder of independent mod jars instead of a merged jar.
+tasks.named('jar') {
+    enabled = false
+}
+
+def allModsDir = layout.buildDirectory.dir("distributions/${base.archivesName.get()}-${allVersion}")
+
+tasks.register('assembleMods', Sync) {
+    group = 'build'
+    description = 'Collects every module jar into one installable mods folder.'
+    dependsOn modProjects().collect { "${it.path}:reobfJar" }
+    into allModsDir
+    modProjects().each { module ->
+        from(module.tasks.named('reobfJar').flatMap { it.archiveFile })
+    }
+}
+
+tasks.named('assemble') {
+    dependsOn 'assembleMods'
+}
